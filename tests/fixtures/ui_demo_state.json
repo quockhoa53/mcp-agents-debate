@@ -1,0 +1,303 @@
+{
+  "session_id": "d4ced6d9-6df7-4ad9-9055-7ed34a1aae5b",
+  "task": "Viết kế hoạch kỹ thuật cho dịch vụ đồng bộ ghi chú (kịch bản trình diễn đủ mọi chiêu của đấu trường).",
+  "status": "consensus",
+  "roles": {
+    "author": "claude",
+    "critic": "gemini"
+  },
+  "settings": {
+    "max_review_rounds": 6,
+    "max_exchanges_per_issue": 2,
+    "max_words_per_message": 400
+  },
+  "versions": [
+    {
+      "v": 1,
+      "content": "# Kế hoạch: dịch vụ đồng bộ ghi chú\n1. Client gửi thay đổi lên API /sync.\n2. Server lưu vào SQLite, mỗi người dùng một file.\n3. Hàm xử_lý_dữ_liệu() gộp xung đột theo thời gian sửa cuối.",
+      "by": "claude",
+      "change_summary": "Bản kế hoạch đầu tiên.",
+      "ts": "2026-11-25T07:49:10+00:00"
+    },
+    {
+      "v": 2,
+      "content": "# Kế hoạch: dịch vụ đồng bộ ghi chú\n1. Client gửi thay đổi lên API /sync.\n2. Server lưu vào SQLite, mỗi người dùng một file.\n3. Hàm xử_lý_dữ_liệu() gộp xung đột theo thời gian sửa cuối.\n4. Client retry tối đa 3 lần với exponential backoff (1s, 2s, 4s) khi mất mạng.\n5. Gộp xung đột theo thời gian của server.",
+      "by": "claude",
+      "change_summary": "Thêm retry có backoff và chốt nguồn thời gian khi gộp.",
+      "ts": "2026-11-25T07:49:11+00:00"
+    },
+    {
+      "v": 3,
+      "content": "# Kế hoạch: dịch vụ đồng bộ ghi chú\n1. Client gửi thay đổi lên API /sync.\n2. Server lưu vào SQLite, mỗi người dùng một file.\n3. Hàm xử_lý_dữ_liệu() gộp xung đột theo thời gian sửa cuối.\n4. Client retry tối đa 3 lần với exponential backoff (1s, 2s, 4s) khi mất mạng.\n5. Gộp xung đột theo thời gian của server.\n6. Hàng đợi cục bộ lưu trên đĩa.",
+      "by": "claude",
+      "change_summary": "Thêm hàng đợi cục bộ.",
+      "ts": "2026-11-25T07:49:12+00:00"
+    }
+  ],
+  "approvals": {
+    "claude": {
+      "v": 3,
+      "rationale": "Tôi đã đối chiếu kế hoạch với cả hai tiêu chí của task là chịu mất mạng và dễ vận hành. Tôi đã kiểm tra bước retry có backoff, cách lưu trữ và luồng gộp xung đột, không còn điểm nào chặn.",
+      "ts": "2026-11-25T07:49:12+00:00",
+      "outstanding": [],
+      "note": ""
+    },
+    "gemini": {
+      "v": 3,
+      "rationale": "Tôi đã đối chiếu kế hoạch với cả hai tiêu chí của task là chịu mất mạng và dễ vận hành. Tôi đã kiểm tra bước retry có backoff, cách lưu trữ và luồng gộp xung đột, không còn điểm nào chặn.",
+      "ts": "2026-11-25T07:49:12+00:00",
+      "outstanding": [
+        "I5"
+      ],
+      "note": "chấp nhận kèm tồn đọng"
+    }
+  },
+  "issues": [
+    {
+      "id": "I1",
+      "opened_on_version": 1,
+      "raised_by": "gemini",
+      "severity": "blocker",
+      "text": "Kế hoạch không nói gì về retry khi client mất mạng giữa chừng, dữ liệu sẽ mất.",
+      "suggestion": "Thêm retry có exponential backoff và hàng đợi cục bộ.",
+      "status": "resolved",
+      "thread": [
+        {
+          "by": "gemini",
+          "kind": "raise",
+          "content": "Kế hoạch không nói gì về retry khi client mất mạng giữa chừng, dữ liệu sẽ mất.\nGợi ý: Thêm retry có exponential backoff và hàng đợi cục bộ.",
+          "ts": "2026-11-25T07:49:10+00:00"
+        },
+        {
+          "by": "claude",
+          "kind": "accept",
+          "content": "Đúng, sẽ thêm retry có backoff.",
+          "ts": "2026-11-25T07:49:10+00:00"
+        },
+        {
+          "by": "claude",
+          "kind": "fix",
+          "content": "Đã sửa trong v2.",
+          "ts": "2026-11-25T07:49:11+00:00"
+        },
+        {
+          "by": "gemini",
+          "kind": "reopen",
+          "content": "Có retry nhưng vẫn thiếu hàng đợi cục bộ, tắt app giữa chừng là mất thay đổi.",
+          "ts": "2026-11-25T07:49:11+00:00"
+        },
+        {
+          "by": "claude",
+          "kind": "accept",
+          "content": "Đúng, thêm hàng đợi cục bộ lưu trên đĩa.",
+          "ts": "2026-11-25T07:49:12+00:00"
+        },
+        {
+          "by": "claude",
+          "kind": "fix",
+          "content": "Đã sửa trong v3.",
+          "ts": "2026-11-25T07:49:12+00:00"
+        },
+        {
+          "by": "gemini",
+          "kind": "confirm",
+          "content": "Đã có hàng đợi cục bộ trên đĩa.",
+          "ts": "2026-11-25T07:49:12+00:00"
+        }
+      ],
+      "fixed_in_version": 3
+    },
+    {
+      "id": "I2",
+      "opened_on_version": 1,
+      "raised_by": "gemini",
+      "severity": "minor",
+      "text": "Cách đặt tên hàm xử_lý_dữ_liệu() dùng tiếng Việt có dấu gạch dưới, khó đọc.",
+      "suggestion": "Đổi sang process_data().",
+      "status": "withdrawn",
+      "thread": [
+        {
+          "by": "gemini",
+          "kind": "raise",
+          "content": "Cách đặt tên hàm xử_lý_dữ_liệu() dùng tiếng Việt có dấu gạch dưới, khó đọc.\nGợi ý: Đổi sang process_data().",
+          "ts": "2026-11-25T07:49:10+00:00"
+        },
+        {
+          "by": "claude",
+          "kind": "rebut",
+          "content": "Tên hàm tiếng Việt là quy ước chung của cả codebase này, đổi riêng chỗ này sẽ gây thiếu nhất quán.",
+          "ts": "2026-11-25T07:49:10+00:00"
+        },
+        {
+          "by": "gemini",
+          "kind": "withdraw",
+          "content": "Nhất quán với codebase là lý do hợp lý.",
+          "ts": "2026-11-25T07:49:11+00:00"
+        }
+      ]
+    },
+    {
+      "id": "I3",
+      "opened_on_version": 1,
+      "raised_by": "gemini",
+      "severity": "major",
+      "text": "Bước gộp xung đột theo thời gian sửa cuối chưa rõ khi hai thiết bị lệch đồng hồ.",
+      "suggestion": "Nói rõ nguồn thời gian dùng để so sánh.",
+      "status": "resolved",
+      "thread": [
+        {
+          "by": "gemini",
+          "kind": "raise",
+          "content": "Bước gộp xung đột theo thời gian sửa cuối chưa rõ khi hai thiết bị lệch đồng hồ.\nGợi ý: Nói rõ nguồn thời gian dùng để so sánh.",
+          "ts": "2026-11-25T07:49:10+00:00"
+        },
+        {
+          "by": "claude",
+          "kind": "clarify",
+          "content": "Bạn muốn dùng đồng hồ của server hay một bộ đếm logic như vector clock cho từng ghi chú?",
+          "ts": "2026-11-25T07:49:10+00:00"
+        },
+        {
+          "by": "gemini",
+          "kind": "answer",
+          "content": "Dùng thời gian của server lúc nhận thay đổi là đủ, không cần vector clock ở giai đoạn này.",
+          "ts": "2026-11-25T07:49:11+00:00"
+        },
+        {
+          "by": "claude",
+          "kind": "accept",
+          "content": "Rõ rồi, sẽ ghi dùng thời gian của server.",
+          "ts": "2026-11-25T07:49:11+00:00"
+        },
+        {
+          "by": "claude",
+          "kind": "fix",
+          "content": "Đã sửa trong v2.",
+          "ts": "2026-11-25T07:49:11+00:00"
+        },
+        {
+          "by": "gemini",
+          "kind": "confirm",
+          "content": "Đã thấy dùng thời gian của server.",
+          "ts": "2026-11-25T07:49:11+00:00"
+        }
+      ],
+      "fixed_in_version": 2
+    },
+    {
+      "id": "I4",
+      "opened_on_version": 1,
+      "raised_by": "gemini",
+      "severity": "major",
+      "text": "SQLite mỗi người dùng một file sẽ khó mở rộng, nên dùng PostgreSQL tập trung.",
+      "suggestion": "Dùng PostgreSQL.",
+      "status": "resolved",
+      "thread": [
+        {
+          "by": "gemini",
+          "kind": "raise",
+          "content": "SQLite mỗi người dùng một file sẽ khó mở rộng, nên dùng PostgreSQL tập trung.\nGợi ý: Dùng PostgreSQL.",
+          "ts": "2026-11-25T07:49:10+00:00"
+        },
+        {
+          "by": "claude",
+          "kind": "rebut",
+          "content": "SQLite mỗi người dùng một file đủ cho quy mô dự kiến dưới một nghìn người dùng, và bỏ được việc vận hành một cụm cơ sở dữ liệu riêng.",
+          "ts": "2026-11-25T07:49:11+00:00"
+        },
+        {
+          "by": "gemini",
+          "kind": "insist",
+          "content": "Lập luận dưới một nghìn người dùng không có số liệu chứng minh, và sao lưu hàng nghìn file SQLite rời rạc lại chính là gánh nặng vận hành.",
+          "ts": "2026-11-25T07:49:11+00:00"
+        },
+        {
+          "by": "claude",
+          "kind": "rebut",
+          "content": "Ghi đồng thời chỉ xảy ra trong phạm vi một người dùng, SQLite chế độ WAL xử lý tốt trường hợp đó; tiêu chí của task ưu tiên vận hành đơn giản.",
+          "ts": "2026-11-25T07:49:11+00:00"
+        },
+        {
+          "by": "system",
+          "kind": "deadlock",
+          "content": "Quá 2 lượt qua lại mà chưa thống nhất: chuyển cho người dùng quyết.",
+          "ts": "2026-11-25T07:49:11+00:00"
+        },
+        {
+          "by": "human",
+          "kind": "human_decision",
+          "content": "theo author — Giữ SQLite ở giai đoạn đầu; xem lại khi vượt 1000 người dùng.",
+          "ts": "2026-11-25T07:49:11+00:00"
+        }
+      ],
+      "resolved_by": "human"
+    },
+    {
+      "id": "I5",
+      "opened_on_version": 1,
+      "raised_by": "gemini",
+      "severity": "nit",
+      "text": "Mục 2 viết hoa không thống nhất giữa SQLite và sqlite trong vài chỗ.",
+      "suggestion": "Thống nhất viết SQLite.",
+      "status": "deferred",
+      "thread": [
+        {
+          "by": "gemini",
+          "kind": "raise",
+          "content": "Mục 2 viết hoa không thống nhất giữa SQLite và sqlite trong vài chỗ.\nGợi ý: Thống nhất viết SQLite.",
+          "ts": "2026-11-25T07:49:10+00:00"
+        },
+        {
+          "by": "claude",
+          "kind": "rebut",
+          "content": "Chỗ viết thường là tên gói Python sqlite3 trong lệnh cài đặt, không phải lỗi chính tả của tài liệu.",
+          "ts": "2026-11-25T07:49:11+00:00"
+        },
+        {
+          "by": "gemini",
+          "kind": "defer",
+          "content": "Chấp nhận kèm tồn đọng khi approve.",
+          "ts": "2026-11-25T07:49:12+00:00"
+        }
+      ]
+    }
+  ],
+  "reviews": [
+    {
+      "v": 1,
+      "by": "gemini",
+      "new_issues": [
+        "I1",
+        "I2",
+        "I3",
+        "I4",
+        "I5"
+      ],
+      "ts": "2026-11-25T07:49:10+00:00"
+    },
+    {
+      "v": 2,
+      "by": "gemini",
+      "new_issues": [],
+      "ts": "2026-11-25T07:49:11+00:00"
+    },
+    {
+      "v": 3,
+      "by": "gemini",
+      "new_issues": [],
+      "ts": "2026-11-25T07:49:12+00:00"
+    }
+  ],
+  "human_decisions": [
+    {
+      "issue_id": "I4",
+      "decision": "theo author",
+      "note": "Giữ SQLite ở giai đoạn đầu; xem lại khi vượt 1000 người dùng.",
+      "requires_change": false,
+      "ts": "2026-11-25T07:49:11+00:00"
+    }
+  ],
+  "rounds_exhausted": false,
+  "created_at": "2026-11-25T07:49:10+00:00",
+  "finished_reason": "Hai bên cùng duyệt v3."
+}

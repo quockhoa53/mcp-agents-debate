@@ -1,0 +1,28 @@
+[project]
+name = "agents-debate"
+version = "0.1.0"
+description = "MCP server cục bộ: phòng phản biện có luật giữa hai AI agent (Claude Code và Antigravity/Gemini)."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "mcp>=1.2,<2",
+    "filelock>=3.12",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+agents-debate = "review_room.server:main"
+agents-debate-ui = "review_room.ui:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/review_room"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
