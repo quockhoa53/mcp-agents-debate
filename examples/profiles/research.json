@@ -1,0 +1,20 @@
+{
+  "name": "research",
+  "extends": "general",
+  "label": "Nghiên cứu / phân tích",
+  "description": "Báo cáo phân tích, tổng quan tài liệu, đề cương nghiên cứu, phân tích số liệu.",
+  "severity": {
+    "blocker": "kết luận không được dữ liệu hay nguồn hỗ trợ; số liệu, trích dẫn sai; phương pháp không trả lời được câu hỏi nghiên cứu",
+    "major": "bỏ sót nguồn hoặc phản chứng quan trọng; nhầm tương quan với nhân quả; mẫu hay phạm vi không đủ cho kết luận"
+  },
+  "critic_focus": "Kiểm từng kết luận: dữ liệu hay nguồn nào hỗ trợ, có phản chứng nào bị bỏ qua không. Kiểm trích dẫn, phép tính, phương pháp và giới hạn của nghiên cứu.",
+  "evidence_hint": "mục nào của bản, nguồn hay bảng số liệu nào",
+  "criteria_templates": {
+    "analysis_report": [
+      "Câu hỏi nghiên cứu nêu rõ ở đầu",
+      "Mỗi kết luận dẫn tới dữ liệu hoặc nguồn cụ thể",
+      "Nêu giới hạn của dữ liệu và phương pháp",
+      "Có ít nhất một cách giải thích thay thế đã được xem xét"
+    ]
+  }
+}

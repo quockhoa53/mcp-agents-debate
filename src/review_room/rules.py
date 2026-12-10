@@ -13,15 +13,27 @@ Mở rộng nhỏ so với đặc tả (để luồng khép kín):
 - `accepted` (đã nhận nhưng chưa sửa) cũng chặn đồng thuận.
 - `human_resolve(..., requires_change=True)` đưa issue về `accepted` để author
   sửa và critic xác nhận lại, thay vì đóng thẳng.
+- `human_resolve` chỉ dùng được cho issue `deadlocked`, hoặc issue còn treo khi
+  phiên hết số vòng (`max_rounds`), và (mặc định) phải kèm `confirm_code`: mã
+  4 số sinh ra khi phiên chuyển `escalated`, chỉ hiện trên đấu trường cho người
+  dùng, không có trong get_state. Đây là rào chắn để agent không tự làm trọng
+  tài, không phải cơ chế bảo mật: agent có quyền đọc file vẫn đọc được mã.
+- Sau mỗi quyết định của người dùng, số lượt qua lại của issue được đếm lại từ 0.
+- Profile lĩnh vực (`profiles.py`): bản chụp lưu trong `state["profile"]`, quyết
+  định nguyên tắc (`guide` trong get_state), dạng dẫn chứng, kiểu diff và số lượt
+  qua lại mặc định. Phiên cũ không có profile được coi là `dev`.
 """
 
 from __future__ import annotations
 
 import difflib
+import re
+import secrets
 import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+from . import profiles as prof
 from .words import count_words, sentence_count, similarity
 
 AGENTS = ("claude", "gemini")
@@ -107,6 +119,11 @@ def _require_open_session(state: dict | None) -> dict:
     return state
 
 
+def profile_of(state: dict) -> dict:
+    p = state.get("profile")
+    return p if p else prof.builtin(prof.LEGACY)
+
+
 def latest(state: dict) -> dict | None:
     return state["versions"][-1] if state["versions"] else None
 
@@ -144,7 +161,13 @@ def _require_reason(state: dict, label: str, text: str | None) -> None:
 
 
 def exchanges(issue: dict) -> int:
-    return sum(1 for e in issue["thread"] if e["kind"] in CONTENTIOUS)
+    """Số lượt qua lại tính từ quyết định gần nhất của người dùng (nếu có)."""
+    thread = issue["thread"]
+    start = 0
+    for n, e in enumerate(thread):
+        if e["kind"] == "human_decision":
+            start = n + 1
+    return sum(1 for e in thread[start:] if e["kind"] in CONTENTIOUS)
 
 
 def _maybe_deadlock(state: dict, issue: dict) -> bool:
@@ -176,6 +199,12 @@ def recompute_status(state: dict) -> None:
         state["status"], state["finished_reason"] = "escalated", "max_rounds"
     else:
         state["status"], state["finished_reason"] = "active", None
+    # Mã xác nhận của trọng tài: sinh khi bắt đầu escalated, bỏ khi phiên chạy lại.
+    if state["status"] == "escalated":
+        if not state.get("human_code"):
+            state["human_code"] = f"{secrets.randbelow(10000):04d}"
+    else:
+        state.pop("human_code", None)
 
 
 def _check_consensus(state: dict) -> bool:
@@ -204,12 +233,17 @@ def new_session(
     critic: str = "gemini",
     initial_artifact: str | None = None,
     max_review_rounds: int = 6,
-    max_exchanges_per_issue: int = 3,
+    max_exchanges_per_issue: int | None = None,
     max_words_per_message: int = 400,
     initial_artifact_by: str = "user",
     acceptance_criteria: list[str] | None = None,
     blind_opening: bool = False,
+    require_human_code: bool = True,
+    profile: dict | None = None,
 ) -> dict:
+    profile = prof.validate(dict(profile)) if profile else prof.builtin(prof.DEFAULT)
+    if max_exchanges_per_issue is None:
+        max_exchanges_per_issue = profile["max_exchanges_per_issue"]
     if not (task or "").strip():
         raise RuleError("task không được để trống.", "Mô tả việc cần làm và tiêu chí chấp nhận.")
     if author not in AGENTS or critic not in AGENTS or author == critic:
@@ -244,8 +278,11 @@ def new_session(
             "hide_author_approval": True,
             # get_state trả diff giữa hai phiên bản cuối.
             "show_diff": True,
+            # human_resolve phải kèm mã xác nhận hiện trên đấu trường.
+            "require_human_code": bool(require_human_code),
         },
         "acceptance_criteria": criteria,
+        "profile": profile,
         "critic_brief": None,
         "versions": [],
         "approvals": {a: None for a in AGENTS},
@@ -436,7 +473,7 @@ def review_version(
     if needs_brief(state, speaker):
         raise RuleError(
             "Phiên bật mở màn độc lập: critic phải nộp submit_critic_brief trước khi review.",
-            "Đọc task và codebase, nộp key_risks và proposed_approach (ngắn), rồi mới đọc và review v1.",
+            f"{profile_of(state)['brief_hint']}, nộp key_risks và proposed_approach (ngắn), rồi mới đọc và review v1.",
         )
     lv = latest_v(state)
     if not lv:
@@ -550,7 +587,9 @@ def _check_criteria(state: dict, checks: list[dict] | None) -> list[dict]:
     if not checks:
         raise RuleError(
             f"Phiên có {k} tiêu chí chấp nhận: critic phải gửi criteria_checks cho từng tiêu chí 1..{k} khi approve.",
-            "Mỗi mục: {criterion: số, passed: true/false, evidence: dẫn chứng cụ thể (mục nào của bản, file nào)}.",
+            "Mỗi mục: {criterion: số, passed: true/false, evidence: dẫn chứng cụ thể ("
+            + profile_of(state)["evidence_hint"]
+            + ")}.",
         )
     out, seen = [], set()
     for c in checks:
@@ -565,7 +604,7 @@ def _check_criteria(state: dict, checks: list[dict] | None) -> list[dict]:
         seen.add(n)
         evidence = str(c.get("evidence") or "").strip()
         if not evidence:
-            raise RuleError(f"Tiêu chí {n} thiếu evidence.", "Ghi dẫn chứng cụ thể: mục nào của bản, dòng code nào.")
+            raise RuleError(f"Tiêu chí {n} thiếu evidence.", f"Ghi dẫn chứng cụ thể: {profile_of(state)['evidence_hint']}.")
         _check_words(state, f"evidence tiêu chí {n}", evidence)
         out.append({"criterion": n, "passed": bool(c.get("passed")), "evidence": evidence})
     missing = [n for n in range(1, k + 1) if n not in seen]
@@ -651,13 +690,29 @@ def human_resolve(
     decision: str,
     note: str = "",
     requires_change: bool = False,
+    confirm_code: str | None = None,
 ) -> dict:
     state = _require_open_session(state)
     issue = get_issue(state, issue_id)
     if issue["status"] in CLOSED:
         raise RuleError(f"Issue {issue['id']} đã đóng ({issue['status']}).")
+    eligible = issue["status"] == "deadlocked" or (state.get("rounds_exhausted") and issue["status"] in BLOCKING)
+    if not eligible:
+        raise RuleError(
+            f"Issue {issue['id']} đang '{issue['status']}', chưa cần trọng tài: human_resolve chỉ dành cho issue deadlocked "
+            "hoặc issue còn treo khi phiên đã hết số vòng review.",
+            _whose_turn_hint(state, issue) + " Hai agent tự xử lý tiếp theo luật.",
+        )
     if not (decision or "").strip():
         raise RuleError("decision không được trống.", "Ví dụ: 'theo author', 'theo critic', hoặc mô tả phương án khác.")
+    if state["settings"].get("require_human_code", False):
+        expected = state.get("human_code")
+        if not expected or str(confirm_code or "").strip() != expected:
+            raise RuleError(
+                "Thiếu hoặc sai confirm_code: chỉ người dùng mới được làm trọng tài.",
+                "Hỏi người dùng mã xác nhận 4 số đang hiện trên đấu trường (http://127.0.0.1:8765) rồi gọi lại. "
+                "KHÔNG tự đọc file trạng thái hay /api/state để lấy mã.",
+            )
     state["human_decisions"].append(
         {"issue_id": issue["id"], "decision": decision.strip(), "note": note or "", "requires_change": requires_change, "ts": now()}
     )
@@ -733,7 +788,7 @@ def pending_actions(state: dict | None, speaker: str) -> list[dict]:
             _act(
                 "brief",
                 "submit_critic_brief",
-                "Mở màn độc lập: TRƯỚC khi đọc bản của author, đọc task và codebase rồi nộp "
+                f"Mở màn độc lập: TRƯỚC khi đọc bản của author, {profile_of(state)['brief_hint'].lower()} rồi nộp "
                 "submit_critic_brief(key_risks, proposed_approach), ngắn gọn. Sau đó get_state sẽ hiện v1 để review.",
             )
         ]
@@ -787,7 +842,9 @@ def instruction(state: dict | None, speaker: str) -> str:
         why = "deadlock" if state["finished_reason"] == "deadlock" else "hết số vòng review"
         return (
             f"{head} Đang chờ NGƯỜI DÙNG ({why}). Hãy báo người dùng quyết các điểm {', '.join(dl)} "
-            "bằng human_resolve(issue_id, decision, note); sau đó gọi lại get_state."
+            "bằng human_resolve(issue_id, decision, note"
+            + (", confirm_code=<mã 4 số người dùng đọc trên đấu trường>" if state["settings"].get("require_human_code") else "")
+            + "); sau đó gọi lại get_state."
         )
     other = other_agent(state, speaker)
     return (
@@ -834,9 +891,17 @@ def view(state: dict | None, speaker: str) -> dict:
     if blind and lv:
         lv = {"v": lv["v"], "by": lv["by"], "ts": lv["ts"], "content": "(Ẩn cho tới khi bạn nộp submit_critic_brief.)", "change_summary": "(ẩn)"}
         history = [dict(h, change_summary="(ẩn)") for h in history]
+    p = profile_of(state)
     out = {
         "session_id": state["session_id"],
         "task": state["task"],
+        "guide": {
+            "profile": p["name"],
+            "label": p["label"],
+            "principles": prof.principles(p, role),
+            "evidence_hint": p["evidence_hint"],
+            "verification": p["verification"]["kind"],
+        },
         "you": speaker,
         "your_role": role,
         "roles": state["roles"],
@@ -856,14 +921,41 @@ def view(state: dict | None, speaker: str) -> dict:
         "instruction": instruction(state, speaker),
     }
     if not blind and len(state["versions"]) >= 2 and state["settings"].get("show_diff", True):
-        out["diff_from_previous"] = version_diff(state["versions"][-2], state["versions"][-1])
+        out["diff_from_previous"] = version_diff(state["versions"][-2], state["versions"][-1], granularity=p["diff"])
     return out
 
 
-def version_diff(prev: dict, cur: dict, max_lines: int = DIFF_MAX_LINES) -> str:
+_SENTENCE_END = re.compile(r"(?<=[.!?…])\s+(?=\S)")
+
+
+def diff_units(text: str, granularity: str = "line") -> list[str]:
+    """Tách văn bản thành đơn vị so sánh. 'sentence': mỗi câu một dòng (khối code giữ nguyên theo dòng),
+    để sửa một chữ trong đoạn văn dài chỉ hiện đúng câu đó thay vì cả đoạn."""
+    lines = text.splitlines()
+    if granularity != "sentence":
+        return lines
+    out: list[str] = []
+    in_code = False
+    for line in lines:
+        if line.lstrip().startswith("```"):
+            in_code = not in_code
+            out.append(line)
+        elif in_code or not line.strip():
+            out.append(line)
+        else:
+            out.extend(_SENTENCE_END.split(line))
+    return out
+
+
+def version_diff(prev: dict, cur: dict, max_lines: int = DIFF_MAX_LINES, granularity: str = "line") -> str:
     lines = list(
         difflib.unified_diff(
-            prev["content"].splitlines(), cur["content"].splitlines(), f"v{prev['v']}", f"v{cur['v']}", n=1, lineterm=""
+            diff_units(prev["content"], granularity),
+            diff_units(cur["content"], granularity),
+            f"v{prev['v']}",
+            f"v{cur['v']}",
+            n=1,
+            lineterm="",
         )
     )
     if len(lines) > max_lines:

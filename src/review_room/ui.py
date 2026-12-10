@@ -29,6 +29,7 @@ from pathlib import Path
 from filelock import Timeout
 
 from . import rules
+from .report import render_outcome
 from .state import StateCorrupt, StateStore
 
 log = logging.getLogger("review_room.ui")
@@ -54,6 +55,10 @@ def snapshot(store: StateStore) -> dict:
     if state:
         out["pending"] = {a: rules.pending_actions(state, a) for a in rules.AGENTS}
         out["waiting_for_human"] = rules.waiting_for_human(state)
+        try:  # tài liệu kết quả: lỗi dựng không được làm hỏng cả ảnh chụp
+            out["outcome"] = render_outcome(state)
+        except Exception:
+            log.exception("Không dựng được tài liệu kết quả")
     return out
 
 

@@ -1,0 +1,4 @@
+# Script macOS phải giữ LF, script Windows giữ CRLF, kể cả khi checkout trên máy khác.
+*.command text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf

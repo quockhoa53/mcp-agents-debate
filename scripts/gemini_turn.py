@@ -43,32 +43,18 @@ PRINCIPLES_LEGACY = {
 }
 
 
-# Nguyên tắc hiện hành. Đồng bộ với PROMPTS.md và skill /debate.
-PRINCIPLES = {
-    "critic": (
-        "Nguyên tắc CRITIC. Mục tiêu là bắt lỗi THẬT, không phải nêu nhiều issue và cũng không phải duyệt cho xong.\n"
-        "- Nếu pending_actions có submit_critic_brief: nộp brief TRƯỚC (rủi ro trọng yếu + hướng giải bạn tự nghĩ, đọc task và codebase), "
-        "rồi mới đọc v1. Sau đó dùng brief để tìm điểm mù của v1, không ép author theo hướng của bạn nếu hướng của họ đạt mục tiêu tương đương.\n"
-        "- Review v1 theo 2 tầng: (1) hướng thiết kế và giả định: có cách gọn hơn không, giả định nào chưa kiểm chứng, đánh đổi nào bị giấu; "
-        "(2) kỹ thuật và biên: đối chiếu file thật, dữ liệu, trường hợp biên. Hướng đi đã hợp lý thì ghi rõ vì sao chấp nhận; không bịa phản biện.\n"
-        "- Ở v2 trở đi: đọc diff_from_previous, confirm/reopen từng bản sửa, và RÀ PHẦN VỪA ĐỔI để tìm lỗi mới phát sinh.\n"
-        "- Mọi lỗi cần sửa trước khi triển khai PHẢI thành new_issues hoặc reopen. Cấm viết kiểu 'lưu ý nhỏ, không chặn duyệt' trong rationale. "
-        "Minor/nit muốn để sau cũng ghi thành issue (khi bạn approve chúng thành tồn đọng minh bạch).\n"
-        "- Chống thổi phồng: mỗi issue nêu chỗ sai và hậu quả thực tế (điền impact cho blocker/major); không tách một nguyên nhân gốc thành nhiều issue; "
-        "gộp các nit vụn vào MỘT issue dạng danh sách. blocker = không đạt task; major = rủi ro lớn; minor = cải thiện được; nit = câu chữ.\n"
-        "- Không có lỗi thật thì approve, không cần nêu issue cho có. Nếu phiên có acceptance_criteria, khi approve gửi criteria_checks cho TỪNG tiêu chí "
-        "(passed + evidence cụ thể: mục nào, file nào); tiêu chí chưa đạt thì mở issue thay vì duyệt. rationale nói rõ đã kiểm những gì.\n"
-        "- Author bác bỏ có lý thì withdraw. Chỉ insist khi chỉ ra được lỗ hổng cụ thể trong lập luận của author, không lặp ý cũ. "
-        "Author hỏi lại (needs_clarification) thì reply_to_rebuttal(action='answer')."
-    ),
-    "author": (
-        "Nguyên tắc AUTHOR. Tách hai loại phản biện: lỗi khách quan (sai sự thật, mâu thuẫn, thiếu trường hợp biên) thì accept; "
-        "khác biệt về đánh đổi thiết kế thì chỉ accept khi thấy phương án của critic tốt hơn thật, còn không thì rebut bằng lập luận, "
-        "ưu tiên của task hoặc bằng chứng trong code. Không accept hàng loạt theo quán tính, cũng không rebut cho có. Chưa hiểu thì clarify.\n"
-        "Khi sửa, nộp TOÀN VĂN bản mới bằng submit_artifact, change_summary rõ ràng, addressed_issues liệt kê đúng các issue đã accept và đã sửa. "
-        "Chỉ approve khi hài lòng giữ nguyên phiên bản."
-    ),
-}
+# Nguyên tắc hiện hành nằm trong src/review_room/profiles.py (nguồn duy nhất, theo lĩnh vực của phiên).
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT / "src"))
+from review_room import profiles as _profiles  # noqa: E402
+from review_room.rules import profile_of  # noqa: E402,F401
+
+
+def principles_for(role: str, profile: dict | None = None, legacy: bool = False) -> str:
+    if legacy:
+        return PRINCIPLES_LEGACY[role]
+    return _profiles.principles(profile or _profiles.builtin(_profiles.DEFAULT), role)
 
 
 def find_agy() -> str | None:
@@ -83,15 +69,15 @@ def state_file() -> Path:
     return Path(raw).expanduser() if raw else Path.home() / ".review-room" / "session.json"
 
 
-def build_prompt(role: str, workdir: Path, legacy: bool = False) -> str:
+def build_prompt(role: str, workdir: Path, legacy: bool = False, profile: dict | None = None) -> str:
     return (
         f'Bạn là {role.upper()} trong phòng phản biện agents-debate (MCP server "agents-debate"). speaker của bạn là "{ME}".\n'
-        f"Thư mục dự án để đối chiếu: {workdir}\n\n"
+        f"Thư mục làm việc để đối chiếu (code, brief, tài liệu nguồn): {workdir}\n\n"
         "Làm đúng một lượt:\n"
         f'1. Gọi get_state(speaker="{ME}"). Đọc kỹ task, toàn văn phiên bản mới nhất, các issue và luồng trao đổi.\n'
-        "2. Làm hết các việc trong pending_actions. Cần đối chiếu thì ĐỌC file trong thư mục dự án (chỉ đọc).\n"
+        "2. Làm hết các việc trong pending_actions. Cần đối chiếu thì ĐỌC file trong thư mục làm việc (chỉ đọc).\n"
         f'3. Gọi lại get_state(speaker="{ME}"). Còn pending_actions thì làm tiếp; hết thì DỪNG. KHÔNG gọi wait_for_turn.\n\n'
-        + (PRINCIPLES_LEGACY if legacy else PRINCIPLES)[role]
+        + principles_for(role, profile, legacy)
         + "\n\nKhi bất đồng thật sự mà không có thông tin mới, đừng cố thắng: để issue thành deadlocked cho người dùng quyết. "
         "Mỗi tin nhắn ngắn gọn, dưới giới hạn max_words_per_message. "
         "Tuyệt đối không sửa file, không chạy lệnh shell. "
@@ -121,9 +107,10 @@ def main() -> int:
     workdir = args.workdir.resolve()
 
     settings = json.dumps({"permissions": {"allow": ["mcp(agents-debate/*)", "mcp(agents_debate/*)"]}})
-    cmd = [agy, "-p", build_prompt(role, workdir, args.legacy_prompt), "--settings", settings, "--add-dir", str(workdir), "--print-timeout", f"{args.timeout}s"]
+    cmd = [agy, "-p", build_prompt(role, workdir, args.legacy_prompt, profile_of(state)), "--settings", settings, "--add-dir", str(workdir), "--print-timeout", f"{args.timeout}s"]
     try:
-        proc = subprocess.run(cmd, cwd=str(workdir), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=args.timeout + 60)
+        env = dict(os.environ, REVIEW_ROOM_SPEAKER=ME)  # có tác dụng nếu agy truyền env xuống MCP server
+        proc = subprocess.run(cmd, cwd=str(workdir), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=args.timeout + 60)
     except subprocess.TimeoutExpired:
         print(f"Gemini chưa xong lượt sau {args.timeout} giây.")
         return 3

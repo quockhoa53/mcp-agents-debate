@@ -58,6 +58,11 @@ CRITIC_INSISTS_DB = [
 ]
 
 
+def human_code(state_file: Path) -> str:
+    """Người dùng giả "nhìn lên đấu trường" để đọc mã trọng tài (agent thật không làm vậy)."""
+    return json.loads(state_file.read_text(encoding="utf-8")).get("human_code", "")
+
+
 def log(who: str, msg: str) -> None:
     print(f"[{time.strftime('%H:%M:%S')}] {who:7} | {msg}", file=sys.stderr, flush=True)
 
@@ -205,7 +210,7 @@ async def driver(state_file: Path) -> int:
                 dead = [i for i in st["issues"] if i["status"] == "deadlocked"]
                 if st["status"] == "escalated" and dead:
                     for i in dead:
-                        await room.call("human_resolve", issue_id=i["id"], decision="theo author", note="Giữ SQLite ở giai đoạn đầu; xem lại khi vượt 1000 người dùng.")
+                        await room.call("human_resolve", issue_id=i["id"], confirm_code=human_code(state_file), decision="theo author", note="Giữ SQLite ở giai đoạn đầu; xem lại khi vượt 1000 người dùng.")
                         log("user", f"human_resolve {i['id']}: theo author")
                         resolved_human = True
                 if any(p.poll() not in (None, 0) for p in procs):
@@ -286,7 +291,7 @@ async def all_moves(state_file: Path, delay: float) -> int:
         if not r.get("deadlocked"):
             log("user", "I4 không deadlock như kịch bản")
             return 1
-        await step("human_resolve I4: theo author", "human_resolve", issue_id="I4", decision="theo author",
+        await step("human_resolve I4: theo author", "human_resolve", issue_id="I4", confirm_code=human_code(state_file), decision="theo author",
                    note="Giữ SQLite ở giai đoạn đầu; xem lại khi vượt 1000 người dùng.")
         await step("nộp v2 (sửa I1, I3)", "submit_artifact", speaker=A_, content=V2 + "\n5. Gộp xung đột theo thời gian của server.",
                    change_summary="Thêm retry có backoff và chốt nguồn thời gian khi gộp.", addressed_issues=["I1", "I3"])

@@ -168,3 +168,11 @@ def test_every_event_kind_has_a_move():
     kinds |= {e["kind"] for i in fixture["issues"] for e in i["thread"]}
     missing = kinds - _moves()
     assert not missing, f"thiếu chiêu cho: {sorted(missing)}"
+
+
+def test_index_html_has_no_control_chars():
+    # Ký tự điều khiển lọt vào regex JS (vd \x00 bị ghi thành byte thật) làm cả trang không chạy,
+    # mà node --check không bắt được vì regex chỉ biên dịch lúc chạy.
+    html = (ROOT / "src" / "review_room" / "ui_static" / "index.html").read_text(encoding="utf-8")
+    bad = [(i, hex(ord(ch))) for i, ch in enumerate(html) if ord(ch) < 32 and ch not in "\n\r\t"]
+    assert not bad, f"ký tự điều khiển ở vị trí {bad[:5]}"

@@ -135,3 +135,36 @@ def test_ui_snapshot(room):
     assert snap["ok"] and snap["state"]["task"] == "t"
     assert snap["pending"]["claude"][0]["action"] == "submit_v1"
     assert snap["pending"]["gemini"] == [] and snap["waiting_for_human"] is False
+
+
+def test_bound_speaker_blocks_impersonation(room, monkeypatch):
+    call(server.start_session, task="t")
+    call(server.submit_artifact, speaker=A, content="v1", change_summary="đầu")
+    monkeypatch.setenv("REVIEW_ROOM_SPEAKER", A)  # tiến trình này là của claude (author)
+    for fn, kw in (
+        (server.get_state, {"speaker": C}),
+        (server.review_version, {"speaker": C, "version": 1}),
+        (server.approve, {"speaker": C, "version": 1, "rationale": RATIONALE}),
+    ):
+        res = call(fn, **kw)
+        assert res["ok"] is False and "thuộc 'claude'" in res["error"]
+    res = json.loads(asyncio.run(server.wait_for_turn(speaker=C, timeout_seconds=0)))
+    assert res["ok"] is False
+    assert call(server.get_state, speaker=A)["your_role"] == "author"
+    monkeypatch.setenv("REVIEW_ROOM_SPEAKER", "bob")
+    assert "không hợp lệ" in call(server.get_state, speaker=A)["error"]
+
+
+def test_human_resolve_tool_requires_code(room):
+    call(server.start_session, task="t", max_exchanges_per_issue=1)
+    call(server.submit_artifact, speaker=A, content="v1", change_summary="đầu")
+    iid = call(server.review_version, speaker=C, version=1,
+               new_issues=[server.NewIssue(severity="major", text="Thiếu xử lý lỗi khi mất mạng")])["new_issues"][0]
+    call(server.respond_to_issue, speaker=A, issue_id=iid, action="rebut",
+         content="Lý do cụ thể: thay đổi này làm hỏng tương thích ngược với client cũ đang chạy.")
+    call(server.reply_to_rebuttal, speaker=C, issue_id=iid, action="insist",
+         content="Lập luận của author bỏ sót trường hợp tải cao khi hai tiến trình cùng ghi vào một file.")
+    assert call(server.human_resolve, issue_id=iid, decision="theo author")["ok"] is False
+    code = StateStore().read()["human_code"]
+    res = call(server.human_resolve, issue_id=iid, decision="theo author", confirm_code=code)
+    assert res["ok"] and res["status"] == "resolved"

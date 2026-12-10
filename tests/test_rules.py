@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from review_room import rules
@@ -171,8 +173,9 @@ def test_deadlocked_issue_blocks_consensus_until_human(st):
     rules.approve_version(st, C, 1, RATIONALE)  # minor: được approve
     rules.approve_version(st, A, 1, RATIONALE)
     assert st["status"] == "escalated"  # deadlock chặn đồng thuận
-    rules.human_resolve(st, iid, "theo author", "Khóa file là đủ cho quy mô này")
+    rules.human_resolve(st, iid, "theo author", "Khóa file là đủ cho quy mô này", confirm_code=st["human_code"])
     assert issue(st, iid)["status"] == "resolved"
+    assert "human_code" not in st  # phiên chạy lại: mã bị bỏ
     assert st["status"] == "active"
     assert st["approvals"] == {A: None, C: None}  # hai bên phải xác nhận lại
     assert [a["action"] for a in rules.pending_actions(st, A)] == ["approve"]
@@ -182,11 +185,66 @@ def test_deadlocked_issue_blocks_consensus_until_human(st):
     assert st["human_decisions"][0]["issue_id"] == iid
 
 
+def deadlock(s, iid):
+    rules.respond_to_issue(s, A, iid, "rebut", REASON)
+    rules.reply_to_rebuttal(s, C, iid, "insist", REASON2)
+    rules.respond_to_issue(s, A, iid, "rebut", "Tải cao đã được xử lý bằng khóa file nên không có ghi đè dữ liệu.")
+    rules.reply_to_rebuttal(s, C, iid, "insist", "Khóa file không giải quyết độ trễ khi hàng đợi chờ khóa kéo dài nhiều giây.")
+    assert issue(s, iid)["status"] == "deadlocked"
+
+
 def test_human_resolve_requires_change(st):
     iid = raise_issue(st)
-    rules.human_resolve(st, iid, "theo critic", requires_change=True)
+    deadlock(st, iid)
+    rules.human_resolve(st, iid, "theo critic", requires_change=True, confirm_code=st["human_code"])
     assert issue(st, iid)["status"] == "accepted"
     assert rules.pending_actions(st, A)[0]["action"] == "submit"
+
+
+def test_human_resolve_only_for_deadlock(st):
+    iid = raise_issue(st)
+    with pytest.raises(RuleError, match="chưa cần trọng tài"):
+        rules.human_resolve(st, iid, "theo author")
+    assert issue(st, iid)["status"] == "open" and not st["human_decisions"]
+
+
+def test_human_resolve_needs_code(st):
+    iid = raise_issue(st)
+    deadlock(st, iid)
+    code = st["human_code"]
+    assert len(code) == 4 and code.isdigit()
+    for bad in (None, "", "xxxx"):
+        with pytest.raises(RuleError, match="confirm_code"):
+            rules.human_resolve(st, iid, "theo author", confirm_code=bad)
+    # mã không lộ qua get_state / wait_for_turn
+    for who in (A, C):
+        assert code not in json.dumps(rules.view(st, who), ensure_ascii=False)
+        assert code not in json.dumps(rules.turn_status(st, who), ensure_ascii=False)
+    rules.human_resolve(st, iid, "theo author", confirm_code=code)
+    assert issue(st, iid)["status"] == "resolved"
+
+
+def test_human_code_can_be_disabled():
+    s = rules.new_session("t", max_exchanges_per_issue=1, require_human_code=False)
+    rules.submit_artifact(s, A, "v1", "đầu")
+    iid = raise_issue(s)
+    rules.respond_to_issue(s, A, iid, "rebut", REASON)
+    rules.reply_to_rebuttal(s, C, iid, "insist", REASON2)
+    assert issue(s, iid)["status"] == "deadlocked"
+    rules.human_resolve(s, iid, "theo author")
+    assert issue(s, iid)["status"] == "resolved"
+
+
+def test_exchanges_reset_after_human_decision(st):
+    iid = raise_issue(st)
+    deadlock(st, iid)
+    rules.human_resolve(st, iid, "theo critic", requires_change=True, confirm_code=st["human_code"])
+    assert rules.exchanges(issue(st, iid)) == 0
+    rules.submit_artifact(st, A, "v2", "sửa theo trọng tài", [iid])
+    rules.review_version(st, C, 2, confirmations=[{"issue_id": iid, "action": "reopen", "content": REASON2}])
+    # trước đây: reopen làm deadlock ngay vì bộ đếm cũ vẫn vượt mức
+    assert issue(st, iid)["status"] == "open"
+    assert st["status"] == "active"
 
 
 # ------------------------------------------------------------ vai & quyền
@@ -261,7 +319,7 @@ def test_max_rounds_escalates(st):
     assert res["hanging_issues"] == [iid]
     assert len(st["versions"]) == 4
     assert rules.waiting_for_human(st)
-    rules.human_resolve(st, iid, "chấp nhận như hiện tại")
+    rules.human_resolve(st, iid, "chấp nhận như hiện tại", confirm_code=st["human_code"])
     assert st["status"] == "active"
 
 
