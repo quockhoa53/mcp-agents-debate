@@ -385,14 +385,18 @@ def summary(p: dict) -> dict:
     }
 
 
-def principles(p: dict, role: str) -> str:
-    """Nguyên tắc đầy đủ cho một vai: phần chung + phần lĩnh vực."""
+def domain_principles(p: dict, role: str) -> str:
+    """Phần riêng của lĩnh vực (không nhắc tới tool MCP): dùng chung cho debate và chế độ một agent của bench."""
     focus = p["critic_focus"] if role == "critic" else p["author_focus"]
     sev = "; ".join(f"{k} = {p['severity'][k]}" for k in SEVERITY_KEYS)
     return (
-        CORE[role]
-        + f"\n\nLĩnh vực của phiên: {p['label']} (profile '{p['name']}').\n"
+        f"Lĩnh vực của phiên: {p['label']} (profile '{p['name']}').\n"
         + f"- Trọng tâm: {focus}\n"
         + f"- Thang mức độ: {sev}.\n"
         + f"- Dẫn chứng (evidence) ghi theo dạng: {p['evidence_hint']}."
     )
+
+
+def principles(p: dict, role: str) -> str:
+    """Nguyên tắc đầy đủ cho một vai: phần chung + phần lĩnh vực."""
+    return CORE[role] + "\n\n" + domain_principles(p, role)

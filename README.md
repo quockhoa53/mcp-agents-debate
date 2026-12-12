@@ -520,6 +520,26 @@ Số issue hay số lần bác bỏ không nói được critic kỹ hay không.
 3. `python scripts/bench.py sheet <file trong ~/.review-room/bench/runs/>` in phiếu chấm.
 4. Ngưỡng khóa trước: bộ V1, critic mới hơn critic cũ **≥ 2 lỗi ở cả hai lần chạy** (≥ 1 lỗi ở nhóm thiết kế), issue vô căn cứ tăng không quá 1/lượt. Bộ regression: hơn **≥ 1 lỗi** ở cả hai lần và không còn lỗi nào "biết mà vẫn duyệt". Không đạt thì giữ prompt cũ cho phần đó.
 
+### 8.1. Hai agent có hơn một agent không? (so bản cuối)
+
+Bước trên chỉ đo **một lượt** critic. Câu hỏi đáng giá hơn là: **bản cuối** của một trận debate có ít lỗi hơn bản do một agent tự rà soát không? `bench.py` có thêm bốn lệnh cho việc này. Bộ đề có thể kèm `profile.txt` (lĩnh vực) và thư mục `materials/` (tài liệu nguồn). `materials/` là thư mục làm việc của mọi agent, nên **không được** chứa đáp án.
+
+```bash
+python scripts/bench.py solo    <tên> --agent claude --passes 2   # 1 agent: tự rà + viết lại, mỗi lượt là phiên mới
+python scripts/bench.py solo    <tên> --agent gemini --passes 2
+python scripts/bench.py debate  <tên> --critic gemini --max-rounds 4   # trận debate tự động, không có người
+python scripts/bench.py judge   <tên> <bản1.md> <bản2.md> ... [--auto]  # chấm mù theo đáp án
+python scripts/bench.py compare <tên> --repeat 2                  # chạy cả bốn rồi chấm tự động
+```
+
+- **Chấm mù:** các bản được xáo trộn và gắn nhãn `Bản A/B/C`. Với `--auto`, một phiên Claude sạch, không có tool, chấm **từng bản riêng**: mỗi lỗi cài sẵn là `fixed` (1 điểm), `partial` (0,5) hoặc `remaining` (0), kèm các lỗi mới phát sinh. Không có `--auto` thì lệnh in phiếu chấm cho người, còn khoá nhãn ghi riêng trong `*-key.json`.
+- **Mẫu chuẩn:** `compare` luôn đưa cả `v1` vào để chấm. Giám khảo phải chấm mọi lỗi ở `v1` là `remaining`; nếu không thì không tin kết quả lần đó.
+- **Debate tự động:** gọi lần lượt `claude_turn.py`/`gemini_turn.py`. Gặp bế tắc (`escalated`) thì dừng, vì không có người làm trọng tài, và chấm bản mới nhất. Trạng thái và nhật ký lượt nằm trong file `.json` cạnh bản `.md`.
+- **Công bằng về công sức:** debate tốn nhiều lượt model hơn `solo --passes 2`. Nếu debate thắng, thử thêm `--passes 4` để biết lợi thế đến từ "hai bộ não" hay chỉ từ việc rà nhiều lần hơn.
+- **Hạn chế:** giám khảo cũng là Claude, có thể thiên vị bản do Claude viết. Hãy đọc lại vài ô bằng mắt, hoặc chấm tay bằng phiếu (bỏ `--auto`).
+
+Ngưỡng nên khóa trước khi chạy: debate được coi là **hơn hẳn** khi tổng lỗi đã sửa cao hơn bản solo tốt nhất **≥ 1,5 điểm ở cả hai lần lặp**, và lỗi mới mức major không nhiều hơn.
+
 ---
 
 ## 9. Lỗi thường gặp
